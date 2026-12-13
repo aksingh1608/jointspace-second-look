@@ -1,29 +1,203 @@
 # Second Look
 
-Team **Joint Space**, Intel Physical AI Challenge (Zürich, 4–6 Dec 2026).
+Team **Joint Space** · Intel Physical AI Challenge · Zürich, 4–6 Dec 2026
 
-An SO-101 arm picks a Duplo brick. Cameras score it for defects. When the system is unsure, the arm rolls the brick 180° and looks again before dropping it in the good or the defect bowl. A live dashboard shows every decision and its reason.
+An SO-101 arm picks a Duplo brick. Anomalib scores each visible face. When the score is unsure, the arm rolls the brick 180° and looks again. Bricks go to **good**, **defective**, or **review**. A live dashboard shows every look and the reason.
 
-The top and side views together see **3 of the brick's 6 faces** (studs, front, back). The two faces under the gripper jaws and the bottom are never visible. The docs and the dashboard state this openly.
+![Command Center (UI mockup, SAMPLE DATA)](docs/screenshots/01-command-center.png)
+
+*Command Center page of the React dashboard. Badge: SAMPLE DATA (UI mockup, not a logged run). No real-arm photo is in this repo.*
+
+---
+
+## What we built
+
+### Robot learning
+- Teleoperated “pick and present” demos with the SO-101 leader arm in Intel Physical AI Studio (LeRobot).
+- ACT imitation-learning policy; train/export path through Studio’s REST API (`secondlook studio datasets|subset|train|jobs|export`). Subsets are separate Studio datasets (25 / 50 / 100 episodes). Remote Studio training starts paid GPU time and requires typing `REMOTE`.
+- Policy export validation before motion; pick through `physicalai` `RobotRuntime` with our safety filter on every action.
+- Sim smoke test (MuJoCo): tiny ACT export, **4/5** present trials via `RobotRuntime`, then full robot loop with `--pick policy` (`docs/POLICY_PIPELINE.md`). Real-arm policy success: **not recorded in this repo**.
+
+### Inspection
+- Anomalib **2.7.0** (PatchCore default; AnomalyDINO allowed). Train → export OpenVINO IR → calibrate on val → test → NNCF INT8 → bench (`secondlook inspect all`).
+- Default decision rule: **per-face median** with re-looks (wrist wiggle) and a 180° roll for the other side face. Still unsure after re-looks → **REVIEW** when `bins: 3` (default).
+- Three bins: good / defective / review.
+
+### Intel hardware (OpenVINO)
+- Each view’s device and precision live in `config/cell.yaml`. Placement follows `inspect bench`: lowest p95 latency for the chosen precision (prefer concurrent-with-policy rows when present).
+- Planned split: control on CPU, pick policy on iGPU, inspection on NPU or whichever device the bench recommends. Core Ultra iGPU/NPU numbers: **not recorded in this repo** (dev laptop had no Intel iGPU/NPU).
+
+### Simulation
+- MuJoCo SO-101 via `physicalai-mujoco`; full sorting cycles with the cube landing in the bowl (`--arm sim`).
+- Policy smoke tests as above.
+
+### Digital twin
+- 3D arm (three.js) on the Digital Twin page, driven by joint telemetry from the twin feed (MuJoCo FK). Per-motor gravity share labelled **estimated**. Effort chart over the cycle. Shadow twin: **not built**.
+
+### Web dashboard
+React + TypeScript + Vite (build committed under `src/secondlook/dash/web_dist/`). Served by FastAPI. Nine pages:
+
+| Page | Role |
+|---|---|
+| Command Center | Live verdict, looks, KPIs, controls |
+| Inspector | Per-brick looks, faces, scores, reason |
+| Decision Flow | Path from looks to bins |
+| Processors | Device busy share, bench placement advice, loadbench |
+| History | Milestones and change charts |
+| Alerts | Scene / loop / model alerts with cause and fix |
+| Digital Twin | 3D/2D arm, motor table, effort over the cycle |
+| Analytics | Accuracy (with Wilson intervals when truth exists), score distribution, stage times |
+| Training | Dataset check, training ledger, pick success vs demos |
+
+Command box: typed or spoken fixed commands offline; unmatched text can go to Claude only if `ANTHROPIC_API_KEY` is set in the server environment. Answers pass the same validation as buttons. **Stop is never routed through the model.** Space / Esc stop on every page.
+
+### Safety
+Min-jerk motion with per-joint speed limits; clamp and per-tick step limit (also on policy actions); watchdog; hold measured pose on abort; first new motion on the real arm at reduced speed after confirm; Space / Esc / Stop hold within one control tick (tested under 100 ms on fake/mock).
+
+### Engineering
+- Tests (`docs/STATUS.md`, pre-event 2026-12-04): **319 passed**, 9 skipped, 1 xfailed. Headless website check: **54/54** (`failed_states: 0`).
+- Size (counted with `find … \| xargs wc -l`, excluding `web_dist`, vendor, venvs): **~14.3k** lines Python under `src/secondlook/`, **~2.3k** lines TypeScript/CSS under `web/src/` (**~16.7k** combined). Tests add **~5.6k** lines under `tests/`.
+
+---
+
+## Architecture
+
+Robot loop owns the arm and cameras. Dashboard is a separate process (ZeroMQ events in, control REQ/REP out). Logger is a SQLite writer thread inside the loop.
+
+```mermaid
+flowchart LR
+  subgraph RL["Robot loop: secondlook run (only owner of arm + cameras)"]
+    SM["State machine"] --> ARM["RobotArm"]
+    SM --> INS["OpenVINO inspectors"]
+    ARM -->|"policy pick"| RT["physicalai RobotRuntime"]
+    SM --> BUS["EventBus"]
+    BUS --> W["SQLite writer"]
+    BUS --> PUB["ZeroMQ PUB"]
+  end
+  ARM <--> SO101[(SO-101)]
+  RT <--> CAMS[(cameras)]
+  W --> DB[(runs/secondlook.db)]
+  PUB --> DASH["Dashboard: FastAPI + WebSocket"]
+  DASH -->|"control REQ/REP"| CTL["Control thread"]
+  CTL --> SM
+  DB --> DASH
+  DASH --> BR[Browser]
+```
+
+One brick (simplified): top look → pick → grasp check → side look(s) → decide (re-look / roll / place) → good | defective | review. Details: `docs/ARCHITECTURE.md`.
+
+---
+
+## Tech stack
+
+Only items used in this repo’s code or documented install path:
+
+| Piece | Role |
+|---|---|
+| Python ≥3.11 (`uv`) | Package `secondlook`, CLI |
+| PyTorch (CPU in `.venv-train`) | Anomalib training |
+| Anomalib 2.7.0 | PatchCore / allowed models |
+| OpenVINO 2026.4.1 | Inspection + policy IR runtime |
+| NNCF | Post-training INT8 |
+| LeRobot / Intel Physical AI Studio | Demo record, ACT train, export (`studio` CLI) |
+| ACT (`physicalai.policies.ACT`) | Pick-and-present policy |
+| physicalai + SO-101 / MuJoCo plugins | Real and sim arm, `RobotRuntime` |
+| MuJoCo 3.17.0 | Sim + twin FK / gravity |
+| FastAPI + uvicorn + WebSocket | Dashboard server |
+| ZeroMQ (pyzmq) | Events and control channels |
+| SQLite | Runs, looks, benchmarks |
+| React 19, TypeScript, Vite, three.js | Web UI |
+| pytest | Tests |
+
+---
+
+## Results
+
+Numbers below are from this repository. Labels match how the repo stores them.
+
+### Mock regression (seed 0, 300 bricks) — MOCK
+
+From README / `tests/test_regression.py` / DECISIONS #62. Default rule `per_face_median`, top+side, 4 looks, 3 faces:
+
+| | |
+|---|---|
+| Sorted | 300 |
+| Accuracy (mock summary) | 77% |
+| Defects caught | 62 / 129 |
+| Escaped defects | 67 |
+| False rejects | 1 |
+
+Full table (legacy_max vs per_face_median) is in the Quick start details below. Every visible-face defect (studs, front, back) is caught under both rules (62 of 62); jaw/bottom defects are not visible.
+
+### Policy smoke test — SIM
+
+| | |
+|---|---|
+| Present trials (`RobotRuntime`) | **4 / 5** |
+| Full loop `--pick policy` | Policy stage ends by presence stop; place completes (`docs/POLICY_PIPELINE.md`) |
+
+### Loadbench (fake arm, 15 s/case, website) — MOCK / lab laptop
+
+Control period median / p99 / max (`docs/STATUS.md`):
+
+| Case | median | p99 | max |
+|---|---|---|---|
+| Website closed | 20.00 ms | 20.67 ms | 22.86 ms |
+| Open on Command Center | 20.00 ms | 20.63 ms | 21.67 ms |
+| Open on Twin vs closed | p99 **+0.37 ms**, max **+1.05 ms** | | |
+
+Policy latency under loadbench: **not measured** here (no policy export on that run).
+
+### Inspection bench on the event Core Ultra — REAL
+
+**not recorded in this repo** (ONSITE_TODO #2–#5). Dev-laptop OpenVINO “GPU” was an NVIDIA card; those rows are not Intel iGPU/NPU results.
+
+### Real sorting / pick success on hardware — REAL
+
+**not recorded in this repo.**
+
+<!-- add real demo results here -->
+
+---
+
+## Screenshots
+
+UI pages under `docs/screenshots/01`–`09` are **design mockups** with a SAMPLE DATA badge. Numbers on them (e.g. 95.7% accuracy, shadow-twin alerts) are **not** measured results. `10` is from a logged **mock** classic-dashboard run (`docs/DECISIONS.md` #77).
+
+| Image | Caption |
+|---|---|
+| [01-command-center.png](docs/screenshots/01-command-center.png) | Command Center layout · SAMPLE DATA (mockup) |
+| [02-inspector.png](docs/screenshots/02-inspector.png) | Inspector: looks, heatmap, verdict · SAMPLE DATA (mockup) |
+| [03-decision-flow.png](docs/screenshots/03-decision-flow.png) | Decision Flow: path to three bins · SAMPLE DATA (mockup) |
+| [04-digital-twin.png](docs/screenshots/04-digital-twin.png) | Digital Twin page · SAMPLE DATA (mockup; shadow twin shown here is **not built**) |
+| [05-processors.png](docs/screenshots/05-processors.png) | Processors / device map · SAMPLE DATA (mockup) |
+| [06-alerts.png](docs/screenshots/06-alerts.png) | Alerts · SAMPLE DATA (mockup) |
+| [07-analytics.png](docs/screenshots/07-analytics.png) | Analytics · SAMPLE DATA (mockup) |
+| [08-training.png](docs/screenshots/08-training.png) | Training ledger UI · SAMPLE DATA (mockup) |
+| [09-history.png](docs/screenshots/09-history.png) | History / milestones UI · SAMPLE DATA (mockup) |
+| [10-classic-dashboard-mock.png](docs/screenshots/10-classic-dashboard-mock.png) | Classic `/classic` dashboard during a **MOCK** run (brick 6 re-looked and rejected) |
+
+No real-arm photograph is checked into this repository.
+
+---
 
 ## Quick start (any Linux laptop, no robot)
 
-Needs `git`, [`uv`](https://docs.astral.sh/uv/) and internet for the first install. Python 3.11 is fetched by uv if missing.
+Needs `git`, [`uv`](https://docs.astral.sh/uv/), and internet for the first install. Python 3.11 is fetched by uv if missing.
 
 ```bash
 git clone <this repo> second-look && cd second-look
-unset PYTHONPATH                       # e.g. ROS adds incompatible packages to it
+unset PYTHONPATH                       # e.g. ROS adds incompatible packages
 uv venv -p 3.11 .venv
 uv pip install -p .venv/bin/python -e ".[dev,sim]"
 source .venv/bin/activate
 
-pytest                                 # all tests pass; hardware/sim tests skip themselves
-secondlook doctor                      # PASS/WARN/FAIL per line, with the fix for each failure
-secondlook run --arm mock --bricks 300 # mock arm + mock inspector; prints MOCK DATA results
+pytest                                 # hardware/sim tests skip themselves
+secondlook doctor                      # PASS/WARN/FAIL per line
+secondlook run --arm mock --bricks 300 # prints MOCK DATA results
 ```
 
-Expected end of the mock run (`config/cell.yaml` defaults, `mock.seed: 0`; measured at the commit that last
-edited this section):
+Expected end of the mock run (`config/cell.yaml` defaults, `mock.seed: 0`):
 
 ```
 === 300 bricks | 300 sorted | 0 aborted ===   [MOCK DATA]
@@ -31,85 +205,104 @@ edited this section):
 accuracy 77%   defects caught 62/129   escaped defects 67   false rejects 1
 ```
 
-Live dashboard with the mock arm (open http://127.0.0.1:8050/ and press Start, or Space/Esc to stop):
+Live dashboard (http://127.0.0.1:8050/ ; Start, or Space/Esc to stop):
 
 ```bash
 secondlook up --arm mock --bricks 0
-secondlook replay              # in a second terminal after a run, with `secondlook dash` running
+secondlook replay              # second terminal; needs dash running
 ```
 
-### Regression table (BUILD_SPEC 4.2), mock, seed 0, 300 bricks
+<details>
+<summary>Environments, commands, and mock regression table</summary>
 
-Each row is one command; `tests/test_regression.py` asserts the same numbers. `--keep-going` lets the run go on
-past a failed pick as the seed did (otherwise three failed picks stop the run for the operator, and the count
-depends on where that happens). `legacy_max` is the seed's rule (max over all looks); `per_face_median` is ours.
-
-| rule | views | max looks | faces required | defects caught | false rejects | command |
-|---|---|---|---|---|---|---|
-| legacy_max | side | 1 | 1 | 26/129 | 2 | `secondlook run --arm mock --bricks 300 --seed 0 --keep-going --rule legacy_max --views side --max-looks 1 --require-faces 1` |
-| legacy_max | side | 3 | 2 | 45/129 | 13 | `... --rule legacy_max --views side --max-looks 3 --require-faces 2` |
-| legacy_max | top, side | 3 | 3 | 67/129 | 11 | `... --rule legacy_max --views top,side --max-looks 3 --require-faces 3` |
-| per_face_median | side | 1 | 1 | 26/129 | 2 | `... --rule per_face_median --views side --max-looks 1 --require-faces 1` |
-| per_face_median | side | 3 | 2 | 42/129 | 1 | `... --rule per_face_median --views side --max-looks 3 --require-faces 2` |
-| per_face_median | top, side | 3 | 3 | 64/129 | 16 | `... --rule per_face_median --views top,side --max-looks 3 --require-faces 3` |
-| per_face_median (default) | top, side | 4 | 3 | 62/129 | 1 | `secondlook run --arm mock --bricks 300` (same result with `--seed 0 --keep-going`) |
-
-The default run and the "top, side, 3 looks" row differ because the default allows 4 looks: the median over
-more looks lets 2 subtle defects fall below the threshold, and cuts false rejects from 16 to 1.
-
-## Commands
-
-| Command | Purpose |
-|---|---|
-| `secondlook doctor [--arm real]` | Preflight: packages, OpenVINO devices, groups, serial ports, cameras, config, model compile and warm-up |
-| `secondlook cameras list / preview / lock / roi` | Find cameras, show a live preview page, lock exposure/gain/WB/focus, pick the ROI |
-| `secondlook capture --view side --split train --label good` | Burst capture into `data/<view>/<split>/<label>/` |
-| `secondlook inspect all --view side` | Train (Anomalib 2.7.0), export, calibrate on val, test, INT8, benchmark |
-| `secondlook waypoints record/list/goto/play` | Arm poses (stored with their calibration identity) |
-| `secondlook run --arm mock\|sim\|real` | The sorting loop |
-| `secondlook eval sort / eval policy --plan ...` | Scored trials following a trial plan |
-| `secondlook report` | Charts, JSON and `summary.md` in `reports/` |
-| `secondlook dash` / `secondlook up` / `secondlook replay` | Dashboard; dashboard plus robot loop; re-play a stored run |
-| `secondlook stop` | Stop now from a terminal (offers a force-kill if the robot loop does not answer within 5 s) |
-| `secondlook relax` | Move home slowly, then torque off (real arm only) |
-| `secondlook home save / home go` | Save the current pose as home; return there with the reset procedure (hold, smooth move, abort on lag) |
-| `secondlook studio datasets / models / jobs / subset / train / export / fix-cameras` | Physical AI Studio REST API: episodes per task, one dataset per 25/50/100 subset, training (typed confirmation; remote costs money), validated export download |
-
-`config/cell.yaml` is the single file edited on site. A bad value fails with the key's path and what a valid value looks like.
-
-## Environments
+### Environments
 
 | Env | Python | For |
 |---|---|---|
-| `.venv` | 3.11 | Runtime: mock and sim robot loop, OpenVINO inference, dashboard, tools. Extras `dev`, `sim` (attach to the MuJoCo sim) |
-| `.venv-robot` | 3.12 | The same code plus the real SO-101 driver (`physicalai-so101-plugin` needs Python ≥3.12; `docs/RECON.md` Q10). Use it for `--arm real` |
-| `.venv-train` | 3.11 | Anomalib 2.7.0 + CPU torch + NNCF. Used only through `secondlook inspect train/export/quantize` |
-
-Create the robot env:
+| `.venv` | 3.11 | Runtime: mock/sim loop, OpenVINO, dashboard. Extras `dev`, `sim` |
+| `.venv-robot` | 3.12 | Real SO-101 (`physicalai-so101-plugin` needs ≥3.12). Use for `--arm real` |
+| `.venv-train` | 3.11 | Anomalib 2.7.0 + CPU torch + NNCF (via `secondlook inspect …`) |
 
 ```bash
 uv venv -p 3.12 .venv-robot
 uv pip install -p .venv-robot/bin/python -e ".[robot,sim,dev]"
 SECONDLOOK_PY=.venv-robot/bin/python scripts/start.sh doctor --arm real
-```
 
-Create the training env (1.5 GB on disk, measured with `du` on the dev laptop):
-
-```bash
 uv venv -p 3.11 .venv-train
 uv pip install -p .venv-train/bin/python --index-strategy unsafe-best-match \
   --extra-index-url https://download.pytorch.org/whl/cpu \
-  "anomalib[openvino]==2.7.0" "torch==2.15.0+cpu" "torchvision==0.29.2+cpu" "openvino==2026.4.1" nncf pyyaml opencv-python-headless
+  "anomalib[openvino]==2.7.0" "torch==2.15.0+cpu" "torchvision==0.29.2+cpu" \
+  "openvino==2026.4.1" nncf pyyaml opencv-python-headless
 uv pip install -p .venv-train/bin/python --no-deps -e .
 ```
 
-On the event laptop use `scripts/install_event.sh`. It installs only what the existing env lacks, and refuses if that would change any installed package.
+On the event laptop: `scripts/install_event.sh` (installs only missing packages; refuses upgrades).
+
+### Commands
+
+| Command | Purpose |
+|---|---|
+| `secondlook doctor [--arm real]` | Preflight |
+| `secondlook cameras list / preview / lock / roi` | Cameras |
+| `secondlook capture …` | Burst capture into `data/…` |
+| `secondlook inspect all --view side` | Train → export → calibrate → INT8 → bench |
+| `secondlook waypoints …` / `home …` / `relax` | Poses and safe shutdown |
+| `secondlook run --arm mock\|sim\|real` | Sorting loop |
+| `secondlook eval sort` / `eval policy` | Trial plans |
+| `secondlook report` | Charts + `summary.md` |
+| `secondlook dash` / `up` / `replay` / `stop` | Dashboard and control |
+| `secondlook studio …` | Physical AI Studio REST API |
+
+`config/cell.yaml` is the single station file. A bad value fails with the key path and a valid example.
+
+### Regression table (BUILD_SPEC 4.2), mock, seed 0, 300 bricks
+
+Asserted by `tests/test_regression.py`. Use `--keep-going` so failed picks do not stop the run. `legacy_max` = seed max-over-looks; `per_face_median` = default.
+
+| rule | views | max looks | faces required | defects caught | false rejects | command |
+|---|---|---|---|---|---|---|
+| legacy_max | side | 1 | 1 | 26/129 | 2 | `secondlook run --arm mock --bricks 300 --seed 0 --keep-going --rule legacy_max --views side --max-looks 1 --require-faces 1` |
+| legacy_max | side | 3 | 2 | 45/129 | 13 | `… --rule legacy_max --views side --max-looks 3 --require-faces 2` |
+| legacy_max | top, side | 3 | 3 | 67/129 | 11 | `… --rule legacy_max --views top,side --max-looks 3 --require-faces 3` |
+| per_face_median | side | 1 | 1 | 26/129 | 2 | `… --rule per_face_median --views side --max-looks 1 --require-faces 1` |
+| per_face_median | side | 3 | 2 | 42/129 | 1 | `… --rule per_face_median --views side --max-looks 3 --require-faces 2` |
+| per_face_median | top, side | 3 | 3 | 64/129 | 16 | `… --rule per_face_median --views top,side --max-looks 3 --require-faces 3` |
+| per_face_median (default) | top, side | 4 | 3 | 62/129 | 1 | `secondlook run --arm mock --bricks 300` |
+
+Default allows 4 looks: two more subtle defects fall below threshold vs the 3-look row, and false rejects drop from 16 to 1.
+
+</details>
+
+---
+
+## Honest limits
+
+- Top + side views cover **3 of 6** brick faces (studs, front, back). Jaw faces and bottom are not visible unless the optional bottom view is enabled and trained.
+- **Shadow twin** and **detect-and-pick** were not built (`docs/ONSITE_TODO.md` #37, #38).
+- Anything still listed in `docs/ONSITE_TODO.md` was not verified on event hardware in this tree.
+- Mock / synthetic data is always stored with `source = mock` (or marked SYNTHETIC) and shown with a **MOCK DATA** / SAMPLE DATA label. Numbers from other teams are never shown as ours.
+
+---
+
+## Team
+
+**Aryan Kumar Singh**, **Philipp Markus**, **Youness El Mourid**, **Saurabh Kumar** — Team **Joint Space**.
+
+---
 
 ## Docs
 
-- `docs/RUNBOOK.md`: Friday night, step by step, each step with its command and its pass condition
-- `docs/ONSITE_TODO.md`: everything that could not be verified without the event hardware
-- `docs/TROUBLESHOOTING.md`, `docs/ARCHITECTURE.md`, `docs/DATA_PLAN.md`, `docs/POLICY_PIPELINE.md`, `docs/SHOTLIST.md`
-- `docs/STATUS.md` (resume file), `docs/DECISIONS.md`, `docs/RECON.md`
-
-Mock data is always stored with `source = mock` and shown with a **MOCK DATA** label. No number from another team is ever shown as ours.
+| Doc | Contents |
+|---|---|
+| [`docs/STATUS.md`](docs/STATUS.md) | Resume: done / next / known issues |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Spec vs library decisions |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Processes, brick flow, safety layers |
+| [`docs/POLICY_PIPELINE.md`](docs/POLICY_PIPELINE.md) | Demos, Studio train/export, sim smoke test |
+| [`docs/DATA_PLAN.md`](docs/DATA_PLAN.md) | Capture splits, scenarios, demo plan |
+| [`docs/INSPECTION_MODELS.md`](docs/INSPECTION_MODELS.md) | Allowed Anomalib models (dev laptop table) |
+| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | On-site steps with pass conditions |
+| [`docs/ONSITE_TODO.md`](docs/ONSITE_TODO.md) | Unverified on event hardware |
+| [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | Common failures |
+| [`docs/RECON.md`](docs/RECON.md) | M0 library recon |
+| [`docs/SHOTLIST.md`](docs/SHOTLIST.md) | Clips to film |
+| [`BUILD_SPEC.md`](BUILD_SPEC.md) | Full build specification |
