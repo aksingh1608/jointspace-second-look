@@ -6,15 +6,11 @@ An SO-101 arm picks a Duplo brick. Anomalib scores each visible face. When the s
 
 ![Teleoperating the SO-101 cell at the event (REAL)](docs/screenshots/11-event-teleop-cell.jpg)
 
-*On site in Zürich: leader-arm teleop over the brick plate, inspection cameras on tripods, event laptop. **REAL** photo from the challenge.*
+*On site in Zürich: leader-arm teleop over the brick plate, inspection cameras on tripods, event laptop. **REAL** photo from the challenge. [LinkedIn write-up](https://www.linkedin.com/feed/update/urn:li:activity:7535172258387038209/).*
 
-More from the event, including write-up: [LinkedIn post](https://www.linkedin.com/feed/update/urn:li:activity:7535172258387038209/).
+![Command Center dashboard (SAMPLE DATA)](docs/screenshots/01-command-center.png)
 
-<p align="center">
-  <img src="docs/screenshots/12-event-team-cell.jpg" alt="Team at the cell with follower and leader SO-101 (REAL)" width="720" />
-</p>
-
-*Joint Space at the cell (follower + leader SO-101, Duplo bricks, RealSense). **REAL**.*
+*Web dashboard — Command Center: live looks, verdict, reason, three bins, command box, Space/Esc stop. **SAMPLE DATA** (UI mockup; numbers on screen are not measured results).*
 
 ---
 
@@ -170,31 +166,61 @@ Policy latency under loadbench: **not measured** here (no policy export on that 
 
 ## Screenshots
 
+Pages `01`–`09` are UI mockups with a SAMPLE DATA badge — layout is real, on-screen metrics are not measured. `10` is a logged **MOCK** classic-dashboard run. Event photos are **REAL**.
+
 ### Event (REAL)
 
-| Image | Caption |
-|---|---|
-| [11-event-teleop-cell.jpg](docs/screenshots/11-event-teleop-cell.jpg) | Teleop at the cell: leader arm, cameras, Duplo plate · **REAL** |
-| [12-event-team-cell.jpg](docs/screenshots/12-event-team-cell.jpg) | Team at the follower + leader SO-101 · **REAL** |
+<p>
+<img src="docs/screenshots/11-event-teleop-cell.jpg" alt="Teleop at the cell" width="48%" />
+&nbsp;
+<img src="docs/screenshots/12-event-team-cell.jpg" alt="Team at the cell" width="48%" />
+</p>
 
-Write-up: [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7535172258387038209/).
+*Left: teleop over the Duplo plate with cameras. Right: Joint Space at follower + leader SO-101. [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7535172258387038209/).*
 
-### Dashboard
+### Dashboard — nine pages (SAMPLE DATA)
 
-UI pages `01`–`09` are **design mockups** with a SAMPLE DATA badge. Numbers on them (e.g. 95.7% accuracy, shadow-twin alerts) are **not** measured results. `10` is from a logged **mock** classic-dashboard run (`docs/DECISIONS.md` #77).
+![Command Center](docs/screenshots/01-command-center.png)
 
-| Image | Caption |
-|---|---|
-| [01-command-center.png](docs/screenshots/01-command-center.png) | Command Center layout · SAMPLE DATA (mockup) |
-| [02-inspector.png](docs/screenshots/02-inspector.png) | Inspector: looks, heatmap, verdict · SAMPLE DATA (mockup) |
-| [03-decision-flow.png](docs/screenshots/03-decision-flow.png) | Decision Flow: path to three bins · SAMPLE DATA (mockup) |
-| [04-digital-twin.png](docs/screenshots/04-digital-twin.png) | Digital Twin page · SAMPLE DATA (mockup; shadow twin shown here is **not built**) |
-| [05-processors.png](docs/screenshots/05-processors.png) | Processors / device map · SAMPLE DATA (mockup) |
-| [06-alerts.png](docs/screenshots/06-alerts.png) | Alerts · SAMPLE DATA (mockup) |
-| [07-analytics.png](docs/screenshots/07-analytics.png) | Analytics · SAMPLE DATA (mockup) |
-| [08-training.png](docs/screenshots/08-training.png) | Training ledger UI · SAMPLE DATA (mockup) |
-| [09-history.png](docs/screenshots/09-history.png) | History / milestones UI · SAMPLE DATA (mockup) |
-| [10-classic-dashboard-mock.png](docs/screenshots/10-classic-dashboard-mock.png) | Classic `/classic` dashboard during a **MOCK** run (brick 6 re-looked and rejected) |
+*Command Center — live verdict, looks, KPIs, bins, command box.*
+
+![Inspector](docs/screenshots/02-inspector.png)
+
+*Inspector — every look, heatmap, unfolded brick, reason.*
+
+![Decision Flow](docs/screenshots/03-decision-flow.png)
+
+*Decision Flow — path from looks to good / defective / review.*
+
+![Digital Twin](docs/screenshots/04-digital-twin.png)
+
+*Digital Twin — 3D/2D arm from joint telemetry; gravity share labelled estimated. Shadow twin card in the product says not built (the mockup still draws a shadow panel).*
+
+![Processors](docs/screenshots/05-processors.png)
+
+*Processors — CPU / iGPU / NPU busy share, cycle timeline, placement advice from benches.*
+
+![Alerts](docs/screenshots/06-alerts.png)
+
+*Alerts — scene checks, loop stops, ladder passes; cause, effect, fix.*
+
+![Analytics](docs/screenshots/07-analytics.png)
+
+*Analytics — accuracy with Wilson intervals when truth exists, score distribution, stage times.*
+
+![Training](docs/screenshots/08-training.png)
+
+*Training — dataset check, training ledger, pick success vs demos, inspection models.*
+
+![History](docs/screenshots/09-history.png)
+
+*History — milestones and change charts per measure.*
+
+### Classic dashboard (MOCK run)
+
+![Classic dashboard mock run](docs/screenshots/10-classic-dashboard-mock.png)
+
+*`/classic` during a logged **MOCK** run: brick 6 re-looked and rejected (`docs/DECISIONS.md` #77).*
 
 ---
 
