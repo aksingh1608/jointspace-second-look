@@ -4,9 +4,17 @@ Team **Joint Space** · Intel Physical AI Challenge · Zürich, 4–6 Dec 2026
 
 An SO-101 arm picks a Duplo brick. Anomalib scores each visible face. When the score is unsure, the arm rolls the brick 180° and looks again. Bricks go to **good**, **defective**, or **review**. A live dashboard shows every look and the reason.
 
-![Command Center (UI mockup, SAMPLE DATA)](docs/screenshots/01-command-center.png)
+![Teleoperating the SO-101 cell at the event (REAL)](docs/screenshots/11-event-teleop-cell.jpg)
 
-*Command Center page of the React dashboard. Badge: SAMPLE DATA (UI mockup, not a logged run). No real-arm photo is in this repo.*
+*On site in Zürich: leader-arm teleop over the brick plate, inspection cameras on tripods, event laptop. **REAL** photo from the challenge.*
+
+More from the event, including write-up: [LinkedIn post](https://www.linkedin.com/feed/update/urn:li:activity:7535172258387038209/).
+
+<p align="center">
+  <img src="docs/screenshots/12-event-team-cell.jpg" alt="Team at the cell with follower and leader SO-101 (REAL)" width="720" />
+</p>
+
+*Joint Space at the cell (follower + leader SO-101, Duplo bricks, RealSense). **REAL**.*
 
 ---
 
@@ -162,7 +170,18 @@ Policy latency under loadbench: **not measured** here (no policy export on that 
 
 ## Screenshots
 
-UI pages under `docs/screenshots/01`–`09` are **design mockups** with a SAMPLE DATA badge. Numbers on them (e.g. 95.7% accuracy, shadow-twin alerts) are **not** measured results. `10` is from a logged **mock** classic-dashboard run (`docs/DECISIONS.md` #77).
+### Event (REAL)
+
+| Image | Caption |
+|---|---|
+| [11-event-teleop-cell.jpg](docs/screenshots/11-event-teleop-cell.jpg) | Teleop at the cell: leader arm, cameras, Duplo plate · **REAL** |
+| [12-event-team-cell.jpg](docs/screenshots/12-event-team-cell.jpg) | Team at the follower + leader SO-101 · **REAL** |
+
+Write-up: [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7535172258387038209/).
+
+### Dashboard
+
+UI pages `01`–`09` are **design mockups** with a SAMPLE DATA badge. Numbers on them (e.g. 95.7% accuracy, shadow-twin alerts) are **not** measured results. `10` is from a logged **mock** classic-dashboard run (`docs/DECISIONS.md` #77).
 
 | Image | Caption |
 |---|---|
@@ -176,8 +195,6 @@ UI pages under `docs/screenshots/01`–`09` are **design mockups** with a SAMPLE
 | [08-training.png](docs/screenshots/08-training.png) | Training ledger UI · SAMPLE DATA (mockup) |
 | [09-history.png](docs/screenshots/09-history.png) | History / milestones UI · SAMPLE DATA (mockup) |
 | [10-classic-dashboard-mock.png](docs/screenshots/10-classic-dashboard-mock.png) | Classic `/classic` dashboard during a **MOCK** run (brick 6 re-looked and rejected) |
-
-No real-arm photograph is checked into this repository.
 
 ---
 
@@ -287,6 +304,8 @@ Default allows 4 looks: two more subtle defects fall below threshold vs the 3-lo
 ## Team
 
 **Aryan Kumar Singh**, **Philipp Markus**, **Youness El Mourid**, **Saurabh Kumar** — Team **Joint Space**.
+
+Event photos and post: [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7535172258387038209/).
 
 ---
 
